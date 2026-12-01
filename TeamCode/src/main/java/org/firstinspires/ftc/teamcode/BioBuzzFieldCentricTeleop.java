@@ -5,6 +5,7 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -36,6 +37,7 @@ import org.firstinspires.ftc.teamcode.subsystems.Superstructure;
  * is aligned (tag visible, |tx| within tolerance, robot turning with the target) AND the launcher is up
  * to speed. Aim gains are tunable live in Panels > Superstructure.
  */
+@Disabled // Eski robot için; Driver Station listesinde görünmez. Tekrar göstermek için bu satırı sil.
 @TeleOp(name = "Mec BioBuzz Field Centric", group = "StarterBot")
 public class BioBuzzFieldCentricTeleop extends OpMode {
 
@@ -50,7 +52,7 @@ public class BioBuzzFieldCentricTeleop extends OpMode {
     // (lib/Constants.ShootingParams.kLauncherVelocityValues); D-pad right/left adds a trim of LAUNCHER_STEP.
     // DEFAULT_LAUNCHER_VELOCITY is used until a tag distance has been read.
     // The windmill only feeds once the launcher is within LAUNCHER_FEED_MARGIN of the target.
-    public final int DEFAULT_LAUNCHER_VELOCITY = 1220;
+    public final int DEFAULT_LAUNCHER_VELOCITY = 1270;
     public final int LAUNCHER_STEP = 10;
     public final int LAUNCHER_FEED_MARGIN = 50;
     public final int MIN_LAUNCHER_VELOCITY = 800;

@@ -20,6 +20,8 @@ import java.util.List;
  * Görünen tag'lerden a ve b'yi buluyoruz (en küçük kareler) ve grubun ortasının (ör. ID 39.5) açısını hesaplıyoruz.
  * Böylece robot yana kayıp bazı tag'ler görüşten çıksa bile hedef hep kutunun ortası kalır.
  * Tek tag görünüyorsa son bilinen eğim (b) kullanılır.
+ * ÖNCELİK: grubun 1.+4. ya da 2.+3. tag'i birlikte görünüyorsa (simetrik çift) sadece onların ortası kullanılır;
+ * bu kesin ortadır, tahmin gerekmez. Telemetride tag listesinin yanında "(çift)" ya da "(tahmin)" yazar.
  *
  * Hangi tag'lerin hedef olduğu Superstructure.TARGET_TAG_GROUPS'ta yazılıdır.
  */
@@ -42,6 +44,8 @@ public class Vision extends WSubsystem {
     // Limelight'ın gördüğü BÜTÜN tag'ler (hedef listesinde olmasa bile), ayar kontrolü için
     public String allTagIds = "-";
     public int tagCount = 0;
+    // true: simetrik bir çift (1.+4. ya da 2.+3.) görüldü, orta kesin. false: orta tahmin ediliyor.
+    public boolean pairMode = false;
     public double distanceCm;
     LLResult results;
 
@@ -56,6 +60,10 @@ public class Vision extends WSubsystem {
     private double lastWallRight = Double.NaN, lastWallForward = Double.NaN;
     // Kutu ağzına hangi açıdan bakıyoruz (0 = tam karşıdan) ve 16 cm düzeltmesi uygulanabildi mi
     public double boxViewAngleDeg = 0.0;
+    // Teşhis için nişanın parçaları (robot merkezine göre, derece): 2D hesapla tag'lerin ortası,
+    // 3D hesapla tag'lerin ortası (kutu düzeltmesiz). tx = (kutu düzeltmeli değer) - AIM_TRIM_DEG
+    public double txCenter2D = 0.0;
+    public double txCenter3D = 0.0;
     public boolean boxOffsetApplied = false;
 
     @Override
@@ -159,24 +167,44 @@ public class Vision extends WSubsystem {
             lastSlope = covariance / variance;
         }
 
-        // Grubun ortası (ör. 38..41 için ID 39.5) için tx
-        double centerId = average(groups.get(bestGroup));
+        // SİMETRİK ÇİFT: grubun 1.+4. ya da 2.+3. tag'i birlikte görünüyorsa ortaları tam kutunun ortasıdır,
+        // tahmine gerek yok. Sadece bu çiftleri kullan (yansıma/açı yüzünden diğerleri görünmese de olur).
+        // Hiç çift yoksa (ör. sadece 38+39) eski yöntem: doğru uydurup ortayı tahmin et.
+        List<LLResultTypes.FiducialResult> aimTags = symmetricPairs(visible, groups.get(bestGroup));
+        this.pairMode = !aimTags.isEmpty();
+        if (!pairMode) aimTags = visible;
+        int m = aimTags.size();
+        double aimMeanId = 0, aimMeanTx = 0;
+        boolean all3D = true;
+        for (LLResultTypes.FiducialResult tag : aimTags) {
+            aimMeanId += (double) tag.getFiducialId() / m;
+            aimMeanTx += tag.getTargetXDegrees() / m;
+            Position p = tag.getTargetPoseCameraSpace().getPosition();
+            if (p.x == 0 && p.y == 0 && p.z == 0) all3D = false;
+        }
+
+        // Grubun ortası (ör. 38..41 için ID 39.5) için tx. Çift modunda çiftlerin ortası zaten grubun ortası.
+        double centerId = pairMode ? aimMeanId : average(groups.get(bestGroup));
         double slope = Double.isNaN(lastSlope) ? 0.0 : lastSlope;
-        this.txCamera = meanTx + slope * (centerId - meanId);
+        this.txCamera = aimMeanTx + slope * (centerId - aimMeanId);
 
         this.tv = true;
         this.ty = meanTy;
         this.tl = results.getTargetingLatency() / 100.0;
-        this.tagIds = ids.toString();
+        this.tagIds = ids + (pairMode ? " (çift)" : " (tahmin)");
         this.tagCount = n;
         this.distanceCm = distanceCount > 0 ? distanceSum / distanceCount : 0.0;
-        if (distanceCount == n) {
-            // Bütün tag'lerin 3D konumu var: kutu ağzının (tag'lerden öne çıkık) gerçek yerine nişan al
-            this.tx = boxMouthTx(visible, centerId);
+        this.txCenter2D = robotCenteredTx(txCamera, distanceCm);
+        if (all3D) {
+            // Kullanılan tag'lerin 3D konumu var: kutu ağzının (tag'lerden öne çıkık) gerçek yerine nişan al
+            this.tx = boxMouthTx(aimTags, centerId);
         } else {
-            this.tx = robotCenteredTx(txCamera, distanceCm);
+            this.tx = txCenter2D;
+            this.txCenter3D = txCenter2D;
             this.boxOffsetApplied = false;
         }
+        // Sabit nişan kaydırma (+ = robot daha SOLA nişan alır)
+        this.tx -= Superstructure.totalAimTrimDeg();
 
         // Limelight aynı görüntünün sonucunu birkaç kez gönderebilir; zaman damgası değiştiyse yeni görüntüdür
         this.newFrame = results.getTimestamp() != lastFrameTimestamp || results.getTimestamp() == 0;
@@ -243,11 +271,13 @@ public class Vision extends WSubsystem {
             // Tek tag görüldü, duvarın yönü henüz bilinmiyor: düzeltmesiz tag'e nişan al
             aimRight = meanRight;
             aimForward = meanForward;
+            txCenter3D = robotTx(aimRight, aimForward);
             boxOffsetApplied = false;
             boxViewAngleDeg = 0.0;
         } else {
             double centerRight = meanRight + lastWallRight * (centerId - meanId);
             double centerForward = meanForward + lastWallForward * (centerId - meanId);
+            txCenter3D = robotTx(centerRight, centerForward);
             // Duvara dik yön, robota doğru bakan taraf
             double length = Math.hypot(lastWallRight, lastWallForward);
             double normalRight = -lastWallForward / length;
@@ -263,9 +293,14 @@ public class Vision extends WSubsystem {
             boxViewAngleDeg = Math.toDegrees(Math.atan2(normalRight, -normalForward));
         }
 
-        // Robot merkezine göre: kamera robotun CAMERA_LEFT_OFFSET_CM solunda, CAMERA_FORWARD_OFFSET_CM önünde
-        double robotForward = Superstructure.CAMERA_FORWARD_OFFSET_CM + aimForward;
-        double robotLeft = Superstructure.CAMERA_LEFT_OFFSET_CM - aimRight;
+        return robotTx(aimRight, aimForward);
+    }
+
+    // Kameraya göre (sağa, ileri) cm konumdaki noktanın robot merkezine göre açısı (+ = sağda).
+    // Kamera robotun CAMERA_LEFT_OFFSET_CM solunda, CAMERA_FORWARD_OFFSET_CM önünde.
+    private static double robotTx(double rightCm, double forwardCm) {
+        double robotForward = Superstructure.CAMERA_FORWARD_OFFSET_CM + forwardCm;
+        double robotLeft = Superstructure.CAMERA_LEFT_OFFSET_CM - rightCm;
         return -Math.toDegrees(Math.atan2(robotLeft, robotForward));
     }
 
@@ -291,6 +326,28 @@ public class Vision extends WSubsystem {
         }
         groups = parsed;
         lockedGroup = -1;
+    }
+
+    // Görünen tag'lerden, grupta simetrik eşi (sıraya göre: 1.<->son, 2.<->sondan 2.) de görünenleri döndür.
+    // Grup sırası TARGET_TAG_GROUPS'ta yazıldığı gibidir (tag'ler soldan sağa ya da sağdan sola dizili olmalı).
+    private static List<LLResultTypes.FiducialResult> symmetricPairs(
+            List<LLResultTypes.FiducialResult> visible, int[] group) {
+        List<LLResultTypes.FiducialResult> pairs = new ArrayList<>();
+        int k = group.length;
+        for (int i = 0; i < k / 2; i++) {
+            LLResultTypes.FiducialResult a = find(visible, group[i]);
+            LLResultTypes.FiducialResult b = find(visible, group[k - 1 - i]);
+            if (a != null && b != null) {
+                pairs.add(a);
+                pairs.add(b);
+            }
+        }
+        return pairs;
+    }
+
+    private static LLResultTypes.FiducialResult find(List<LLResultTypes.FiducialResult> tags, int id) {
+        for (LLResultTypes.FiducialResult t : tags) if (t.getFiducialId() == id) return t;
+        return null;
     }
 
     private static boolean contains(int[] group, int id) {

@@ -57,14 +57,30 @@ public class Superstructure {
 
     // Limelight robotun merkezinde değil. Robotun MERKEZİNİ hedefe çevirmek için kameranın yeri (cm):
     // sola doğru + (sağdaysa eksi yaz), ileri doğru + (Limelight ayarlarındaki "LL Forward" 0.16 m).
-    public static double CAMERA_LEFT_OFFSET_CM = 9.0;
+    public static double CAMERA_LEFT_OFFSET_CM = 2.0; // kamera atış tekerleğinin 2 cm SOLUNDA
     public static double CAMERA_FORWARD_OFFSET_CM = 16.0;
     // Tag mesafesi okunamazsa (Full 3D kapalı) düzeltme bu mesafe varsayılarak yapılır
     public static double DEFAULT_TARGET_DISTANCE_CM = 150.0;
     // Limelight'ın yukarı bakış açısı (Limelight ayarlarındaki "LL Pitch")
     public static double CAMERA_PITCH_DEG = 24.624;
     // Kutunun ağzı tag'lerin ortasından robota doğru bu kadar öne çıkık (cm)
-    public static double BOX_MOUTH_OFFSET_CM = 16.0;
+    // KAPALI (0): 8 cm'lik tag'lerin 3D açısı 1.5 m'den gürültülü ölçülüyor. Robot kutunun tam karşısındayken
+    // duvarı 4-7° eğik hesaplayıp nişanı 0.6-1.1° sağa kaydırdı. Yandan atışlarda gerekirse 16 yap ve dene.
+    public static double BOX_MOUTH_OFFSET_CM = 0.0;
+    // Sabit nişan kaydırma (derece). Robot hep aynı miktarda SAĞA bakıyorsa + yaz, SOLA bakıyorsa - yaz.
+    // (ör. kamera tam düz takılı değilse)
+    // Ölçümler (robot elle kutunun ortasına çevrili): dört tag görünürken kayma 0.7-0.9° (tolerans 2°'nin içinde),
+    // tag 39 görünmezken 2.3° çıktı. Kamera düz takılı kabul edildi, kaydırma yok.
+    public static double AIM_TRIM_DEG = 0.0;
+    // Teleop'un her döngüde ayarladığı EK nişan kaydırma (+ = sola), ör. uzak atışta FAR_AIM_TRIM_DEG.
+    // Panels'te görünmesin: canlı ayar BioBuzzV2Teleop.FAR_AIM_TRIM_DEG'den yapılır.
+    @IgnoreConfigurable
+    public static double extraAimTrimDeg = 0.0;
+
+    /** Toplam nişan kaydırma (derece, + = robot daha SOLA nişan alır). */
+    public static double totalAimTrimDeg() {
+        return AIM_TRIM_DEG + extraAimTrimDeg;
+    }
 
     // Hedef açı filtresi: ALPHA yeni ölçüme ne kadar güvenileceği (0-1), BETA hedef hızının ne kadar çabuk güncelleneceği
     public static double TARGET_FILTER_ALPHA = 0.4;
@@ -152,6 +168,16 @@ public class Superstructure {
         targetRate = 0.0;
         targetTimeMs = System.currentTimeMillis();
         isHolding = true;
+    }
+
+    /**
+     * Atış sırasında robot sürülüyorsa (ör. defans yerken kaçarken) çağır: açı kilidini aç, robot yine
+     * Limelight ile hedefi takip etsin. Hedef açı ve tag grubu korunur, sıfırdan aramaya başlamaz.
+     */
+    public static void unfreezeAim() {
+        if (!aimFrozen) return;
+        aimFrozen = false;
+        isHolding = false;
     }
 
     public static boolean isAimFrozen() {

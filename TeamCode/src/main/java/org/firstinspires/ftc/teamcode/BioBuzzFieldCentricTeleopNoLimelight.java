@@ -5,6 +5,7 @@ import com.pedropathing.follower.Follower;
 import com.pedropathing.follower.ManualDrive;
 import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -28,6 +29,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  * This version does not use the Limelight: no auto-aim, R1 shoots as soon as the launcher is up to speed.
  * Use it when the Limelight is unplugged or not in the robot configuration.
  */
+@Disabled // Eski robot için; Driver Station listesinde görünmez. Tekrar göstermek için bu satırı sil.
 @TeleOp(name = "Mec BioBuzz Field Centric (No Limelight)", group = "StarterBot")
 public class BioBuzzFieldCentricTeleopNoLimelight extends OpMode {
 

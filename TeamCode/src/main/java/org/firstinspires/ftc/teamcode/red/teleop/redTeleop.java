@@ -5,12 +5,14 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.drivetrain.DrivePowers;
 import com.pedropathing.follower.ManualDrive;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
+import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.OpModeStorage;
 import org.firstinspires.ftc.teamcode.subsystems.Superstructure;
 
+@Disabled // Eski robot için; Driver Station listesinde görünmez. Tekrar göstermek için bu satırı sil.
 @TeleOp(name = "redSaha")
 public class redTeleop extends OpMode {
 
